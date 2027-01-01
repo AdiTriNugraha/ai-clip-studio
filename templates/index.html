@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Clip Studio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090e1d;color:#fff;font-family:Arial,sans-serif;padding:20px}
+main{max-width:650px;margin:auto}
+.logo{color:#63e5f0;font-size:14px;font-weight:bold;letter-spacing:2px}
+h1{font-size:36px;margin:15px 0 8px}
+p{color:#aab5ce;line-height:1.6}
+.card{background:#151e33;border:1px solid #2b3a58;border-radius:18px;padding:20px;margin-top:22px}
+label{display:block;margin:15px 0 8px;font-weight:bold}
+input,select{width:100%;padding:14px;border-radius:10px;background:#0b1428;border:1px solid #40506e;color:white}
+button,.download{display:block;width:100%;padding:15px;background:#62e3ef;color:#06111b;border:0;border-radius:12px;font-weight:bold;margin-top:20px;text-align:center;text-decoration:none}
+.result{border-top:1px solid #34415b;margin-top:20px;padding-top:15px}
+.notice{background:#47331c;padding:12px;border-radius:10px;color:#ffe2a5;margin-top:15px}
+</style>
+</head>
+<body>
+<main>
+<div class="logo">AI CLIP STUDIO</div>
+<h1>Video panjang jadi klip viral.</h1>
+<p>Temukan bagian menarik secara otomatis. Buat hook, judul, dan caption dengan bantuan AI.</p>
+
+<section class="card">
+<h2>Mulai clipping</h2>
+<form method="POST" enctype="multipart/form-data">
+<label>Pilih video dari HP</label>
+<input type="file" name="video" accept="video/*" required>
+
+<label>Jumlah klip</label>
+<select name="count">
+<option value="3">3 klip</option>
+<option value="5">5 klip</option>
+<option value="8">8 klip</option>
+</select>
+
+<label>Format video</label>
+<select name="ratio">
+<option value="9:16">Vertikal 9:16</option>
+<option value="16:9">Landscape 16:9</option>
+<option value="1:1">Kotak 1:1</option>
+</select>
+
+<button type="submit">ANALISIS VIDEO</button>
+</form>
+<p style="font-size:12px">Gunakan video milik sendiri atau video yang sudah mendapat izin.</p>
+</section>
+
+{% with messages = get_flashed_messages() %}
+{% for message in messages %}
+<div class="notice">{{ message }}</div>
+{% endfor %}
+{% endwith %}
+
+{% for clip in clips %}
+<section class="card result">
+<h2>{{ clip.title }}</h2>
+<p><b>Hook:</b> {{ clip.hook }}</p>
+<p><b>Caption:</b> {{ clip.caption }}</p>
+<a class="download" href="/outputs/{{ clip.file }}">UNDUH KLIP MP4</a>
+</section>
+{% endfor %}
+</main>
+</body>
+</html>
