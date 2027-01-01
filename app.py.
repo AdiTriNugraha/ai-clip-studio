@@ -1,0 +1,99 @@
+import os
+import uuid
+import subprocess
+from pathlib import Path
+from flask import Flask, render_template, request, send_from_directory, flash, redirect, url_for
+from werkzeug.utils import secure_filename
+from openai import OpenAI
+
+app = Flask(__name__)
+app.secret_key = os.getenv("FLASK_SECRET_KEY", "ubah-secret-key")
+app.config["MAX_CONTENT_LENGTH"] = 500 * 1024 * 1024
+
+BASE = Path(__file__).parent
+UPLOADS = BASE / "uploads"
+OUTPUTS = BASE / "outputs"
+UPLOADS.mkdir(exist_ok=True)
+OUTPUTS.mkdir(exist_ok=True)
+
+@app.route("/", methods=["GET", "POST"])
+def index():
+    result = []
+    if request.method == "POST":
+        video = request.files.get("video")
+        if not video or not video.filename:
+            flash("Pilih video terlebih dahulu.")
+            return redirect(url_for("index"))
+
+        ext = Path(secure_filename(video.filename)).suffix.lower()
+        if ext not in [".mp4", ".mov", ".mkv", ".webm"]:
+            flash("Format video tidak didukung.")
+            return redirect(url_for("index"))
+
+        if not os.getenv("OPENAI_API_KEY"):
+            flash("API key belum dipasang di server.")
+            return redirect(url_for("index"))
+
+        source = UPLOADS / f"{uuid.uuid4().hex}{ext}"
+        video.save(source)
+
+        try:
+            with open(source, "rb") as f:
+                transcript = OpenAI().audio.transcriptions.create(
+                    model="whisper-1",
+                    file=f,
+                    response_format="text"
+                )
+
+            response = OpenAI().chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "Pilih tiga bagian paling menarik dari transkrip video. Balas JSON dengan properti clips berisi array start, end, title, hook, caption."
+                    },
+                    {
+                        "role": "user",
+                        "content": str(transcript)[:20000]
+                    }
+                ],
+                response_format={"type": "json_object"}
+            )
+
+            import json
+            clips = json.loads(response.choices[0].message.content).get("clips", [])
+
+            for clip in clips[:3]:
+                start = max(0, float(clip.get("start", 0)))
+                end = max(start + 5, float(clip.get("end", start + 30)))
+                name = f"{uuid.uuid4().hex}.mp4"
+                output = OUTPUTS / name
+
+                subprocess.run([
+                    "ffmpeg", "-y", "-ss", str(start),
+                    "-i", str(source), "-t", str(end-start),
+                    "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2",
+                    "-c:v", "libx264", "-preset", "veryfast",
+                    "-c:a", "aac", str(output)
+                ], check=True, capture_output=True)
+
+                clip["file"] = name
+                result.append(clip)
+
+        except Exception as e:
+            flash("Proses gagal: " + str(e))
+        finally:
+            source.unlink(missing_ok=True)
+
+    return render_template("index.html", clips=result)
+
+@app.route("/outputs/<filename>")
+def download(filename):
+    return send_from_directory(OUTPUTS, filename, as_attachment=True)
+
+@app.route("/health")
+def health():
+    return {"status": "ok"}
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", 5000)))
